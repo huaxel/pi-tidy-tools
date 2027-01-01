@@ -1214,13 +1214,11 @@ test("registered renderers expose expanded native details and empty partial slot
       { args: { path: "a.ts", reasoning: "change value" } }
     )
   );
-  assert.deepEqual(expandedEdit, [
-    "✏️ edit change value",
-    "  a.ts → +1/-1",
-    "  @@ -1 +1 @@",
-    "  -old",
-    "  +new",
-  ]);
+  assert.equal(expandedEdit[0], "✏️ edit change value");
+  assert.equal(expandedEdit[1], "  a.ts → +1/-1");
+  assert.match(expandedEdit.join("\n"), /↳ diff \+1 -1/);
+  assert.match(expandedEdit.join("\n"), /▌\s+1 │ old/);
+  assert.match(expandedEdit.join("\n"), /▌\s+1 │ new/);
 
   const expandedWrite = renderedLines(
     tools
@@ -1229,11 +1227,10 @@ test("registered renderers expose expanded native details and empty partial slot
         args: { path: "one.txt", content: "one", reasoning: "write value" },
       })
   );
-  assert.deepEqual(expandedWrite, [
-    "✏️ write write value",
-    "  one.txt → 1 line",
-    "  1 one",
-  ]);
+  assert.equal(expandedWrite[0], "✏️ write write value");
+  assert.equal(expandedWrite[1], "  one.txt → 1 line");
+  assert.match(expandedWrite.join("\n"), /↳ created/);
+  assert.match(expandedWrite.join("\n"), /▌\s+1 │ one/);
 });
 
 test("registered call and event lifecycle owns timers and turn-local diffs", async () => {

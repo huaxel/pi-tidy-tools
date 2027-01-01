@@ -269,8 +269,25 @@ export function buildTurnDiffBlock(
 ): string[] {
   const { icons = true } = opts;
   const n = diffs.length;
-  const header = `${MAGENTA}${icons ? "◆ " : ""}${BOLD}last turn diff${RESET} ${DIM}(${n} file${n === 1 ? "" : "s"})${RESET}`;
-  return [header, ...renderTurnDiffs(diffs, icons)];
+  return [buildTurnDiffHeader(diffs, icons), ...renderTurnDiffs(diffs, icons)];
+}
+
+/** Just the `/diff` recap header line. */
+export function buildTurnDiffHeader(
+  diffs: TurnDiff[],
+  icons = true
+): string {
+  const n = diffs.length;
+  return `${MAGENTA}${icons ? "◆ " : ""}${BOLD}last turn diff${RESET} ${DIM}(${n} file${n === 1 ? "" : "s"})${RESET}`;
+}
+
+/** Per-file label line used by the rich `/diff` recap. */
+export function turnDiffFileHeader(
+  change: TurnDiff,
+  icons = true
+): string {
+  const { icon, color } = style(change.tool);
+  return `${color}${icons ? `${icon} ` : ""}${BOLD}${shortPath(change.path)}${RESET}`;
 }
 
 /**

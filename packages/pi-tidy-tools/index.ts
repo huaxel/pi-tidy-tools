@@ -72,6 +72,7 @@ import {
   scriptReasoning,
 } from "./codemode.js";
 import { isOmpHost } from "./host-kind.js";
+import { buildExpandedDiffComponent, buildRecapDiffComponent } from "./rich-diff.js";
 import { installReadGroupBridge } from "./read-group-bridge.js";
 import { toRegistration } from "./registration.js";
 import {
@@ -103,6 +104,7 @@ import {
   buildToolBlock,
   buildTurnDiffBlock,
   fitToolLine,
+  turnDiffFileHeader,
   type TurnDiff,
 } from "./block-render.js";
 export {
@@ -455,16 +457,24 @@ export function createTidyExtension(
             ? 0
             : Date.now() - started;
         const theme = findTheme(options, third, fourth);
+        const diffComponent = info.expanded
+          ? buildExpandedDiffComponent(name, info.args, result, theme)
+          : undefined;
         const lines = buildToolBlock(name, info.args, result, {
           isError,
-          expanded: info.expanded,
+          expanded: info.expanded && !diffComponent,
           elapsedMs,
           mode: tidyMode,
           icons: tidyIcons,
         });
-        return new WidthAwareLines(lines, (text) =>
+        const block = new WidthAwareLines(lines, (text) =>
           withBackground(theme, isError ? "toolErrorBg" : "toolSuccessBg", text)
         );
+        if (!diffComponent) return block;
+        const container = new Container();
+        container.addChild(block);
+        container.addChild(diffComponent);
+        return container;
       },
     });
 
@@ -594,10 +604,40 @@ export function createTidyExtension(
     });
     pi.registerMessageRenderer(
       DIFF_MSG_TYPE,
-      (message: any) =>
-        new WidthAwareLines(
-          message.details?.rows ?? String(message.content ?? "").split("\n")
-        )
+      (message: any, _options: any, theme: any) => {
+        const changes: TurnDiff[] = Array.isArray(message.details?.changes)
+          ? message.details.changes
+          : [];
+        const rows: string[] | undefined = message.details?.rows;
+        const header = rows
+          ? new WidthAwareLines([rows[0] ?? ""])
+          : undefined;
+        const parts: any[] = [];
+        if (changes.length > 0 && header) {
+          parts.push(header);
+          changes.forEach((change, index) => {
+            const label = new WidthAwareLines([
+              `${index > 0 ? " " : ""}`,
+              turnDiffFileHeader(change, tidyIcons),
+            ]);
+            parts.push(label);
+            const diffComponent = buildRecapDiffComponent(change, theme);
+            if (diffComponent) parts.push(diffComponent);
+            else
+              parts.push(
+                new WidthAwareLines(buildTurnDiffBlock([change], {
+                  icons: false,
+                }).slice(1))
+              );
+          });
+          const container = new Container();
+          for (const part of parts) container.addChild(part);
+          return container;
+        }
+        return new WidthAwareLines(
+          rows ?? String(message.content ?? "").split("\n")
+        );
+      }
     );
     const showLastTurnDiff = (ctx: any) => {
       if (!lastTurn.length) {
@@ -609,7 +649,14 @@ export function createTidyExtension(
         customType: DIFF_MSG_TYPE,
         content: rows.join("\n"),
         display: true,
-        details: { rows },
+        details: {
+          rows,
+          changes: lastTurn.map(({ tool, path, diff }) => ({
+            tool,
+            path,
+            diff,
+          })),
+        },
       });
     };
     pi.registerCommand("diff", {
