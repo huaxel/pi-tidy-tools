@@ -4,6 +4,12 @@ Focused, independently installable packages that make [Pi](https://github.com/ea
 
 Long agent turns are hard to read in Pi's native transcript: every tool call renders as a boxed card, the model's goal behind each call is invisible, and delegated work has no compact live view. pi-tidy replaces that with dense, reason-first output while preserving native execution behavior.
 
+> **This is a fork.** [`FORK.md`](FORK.md) lists what differs from
+> [mikeyobrien/pi-tidy-tools](https://github.com/mikeyobrien/pi-tidy-tools): carried
+> upstream PRs, the vendored full diff renderer, a request-wide `/diff` recap, and
+> the fixes that let the suite install and run on current Pi and Node releases.
+> Install it with `pi install git:github.com/huaxel/pi-tidy-tools`.
+
 Each package solves one transcript or workflow problem. Install only the ones you want — nothing in the suite depends on another package. See [docs/north-star.md](docs/north-star.md) for the suite vision and how the packages compound.
 
 **Stable (npm):**
