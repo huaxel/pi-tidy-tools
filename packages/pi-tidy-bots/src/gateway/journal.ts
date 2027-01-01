@@ -19,8 +19,38 @@ import {
   type QuestionProjection,
 } from "./questions.ts";
 
-/** Gateway storage is certified against this engine, rather than a best-effort substitute. */
+/** Gateway storage is certified from this engine version onward. */
 export const GATEWAY_SQLITE_VERSION = "3.53.4";
+
+function versionParts(value: unknown): number[] | undefined {
+  if (typeof value !== "string") return undefined;
+  const parts = value.trim().split(".");
+  const numbers = parts.map((part) =>
+    /^\d+$/.test(part) ? Number(part) : NaN
+  );
+  return numbers.some(Number.isNaN) ? undefined : numbers;
+}
+
+/**
+ * SQLite reports dotted decimal versions, so a host whose Node bundles a newer
+ * engine is supported instead of rejected for not matching the certified
+ * version string exactly. Anything older or unparseable stays unsupported.
+ */
+export function supportsSqliteVersion(value: unknown): boolean {
+  const found = versionParts(value);
+  const required = versionParts(GATEWAY_SQLITE_VERSION);
+  if (!found || !required) return false;
+  for (
+    let index = 0;
+    index < Math.max(found.length, required.length);
+    index++
+  ) {
+    const actual = found[index] ?? 0;
+    const minimum = required[index] ?? 0;
+    if (actual !== minimum) return actual > minimum;
+  }
+  return true;
+}
 const APPLICATION_ID = 0x54474459;
 const SCHEMA_VERSION = 2;
 
@@ -432,10 +462,10 @@ export class GatewayJournal {
       this.sqliteVersion = String(
         this.prepare("SELECT sqlite_version() AS version").get()!.version
       );
-      if (this.sqliteVersion !== GATEWAY_SQLITE_VERSION)
+      if (!supportsSqliteVersion(this.sqliteVersion))
         fail(
           "unsupported_sqlite",
-          `Gateway requires SQLite ${GATEWAY_SQLITE_VERSION}; found ${this.sqliteVersion}`
+          `Gateway requires SQLite ${GATEWAY_SQLITE_VERSION} or newer; found ${this.sqliteVersion}`
         );
       this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
       const applicationId = Number(

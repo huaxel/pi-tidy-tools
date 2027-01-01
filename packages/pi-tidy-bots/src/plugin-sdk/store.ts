@@ -15,6 +15,7 @@ import {
   canonicalJson,
   GATEWAY_SQLITE_VERSION,
   payloadDigest,
+  supportsSqliteVersion,
 } from "../gateway/journal.ts";
 import {
   DEFAULT_LIMITS,
@@ -121,13 +122,13 @@ export class PluginStore {
     this.db = new DatabaseSync(path);
     try {
       chmodSync(path, 0o600);
-      if (
-        this.get("SELECT sqlite_version() AS version")?.version !==
-        GATEWAY_SQLITE_VERSION
-      )
+      const sqliteVersion = String(
+        this.get("SELECT sqlite_version() AS version")?.version ?? ""
+      );
+      if (!supportsSqliteVersion(sqliteVersion))
         throw new ProtocolError(
           "unsupported_sqlite",
-          `Plugin SDK requires SQLite ${GATEWAY_SQLITE_VERSION}`
+          `Plugin SDK requires SQLite ${GATEWAY_SQLITE_VERSION} or newer; found ${sqliteVersion}`
         );
       this.db.exec("PRAGMA busy_timeout=5000;");
       const app = Number(this.get("PRAGMA application_id")?.application_id),

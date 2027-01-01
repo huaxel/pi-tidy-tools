@@ -16,6 +16,23 @@ APPLICATION_ID = 0x54425059
 SCHEMA_VERSION = 1
 MAX_INTEGER = 9007199254740991
 MAX_EVENT_IDENTITIES = 100000
+
+
+def supports_sqlite_version(value):
+    """Certified engine or newer; SQLite reports dotted decimal versions."""
+    try:
+        found = [int(part) for part in str(value).strip().split(".")]
+        required = [int(part) for part in SQLITE_VERSION.split(".")]
+    except (TypeError, ValueError):
+        return False
+    if not found or not required:
+        return False
+    for index in range(max(len(found), len(required))):
+        actual = found[index] if index < len(found) else 0
+        minimum = required[index] if index < len(required) else 0
+        if actual != minimum:
+            return actual > minimum
+    return True
 SCHEMA = {
     "meta": "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "reservations": "CREATE TABLE reservations(key TEXT PRIMARY KEY, method TEXT NOT NULL, digest TEXT NOT NULL, fingerprint TEXT NOT NULL, params TEXT NOT NULL, result TEXT NOT NULL, complete INTEGER NOT NULL DEFAULT 0, execution TEXT NOT NULL DEFAULT 'unknown', observation TEXT NOT NULL DEFAULT 'reconciliation_required')",
@@ -26,8 +43,8 @@ SCHEMA = {
 
 class DurableStore:
     def __init__(self, directory, plugin_id, binding_id, lease_generation, negotiated=None):
-        if sys.version_info < (3, 11) or sqlite3.sqlite_version != SQLITE_VERSION:
-            raise SDKError("unsupported_storage", "Requires Python >=3.11 and SQLite " + SQLITE_VERSION)
+        if sys.version_info < (3, 11) or not supports_sqlite_version(sqlite3.sqlite_version):
+            raise SDKError("unsupported_storage", "Requires Python >=3.11 and SQLite " + SQLITE_VERSION + " or newer")
         if not identity(plugin_id) or not identity(binding_id) or not integer(lease_generation, 1):
             raise SDKError("invalid_identity")
         self.limits = limits(negotiated)
@@ -65,10 +82,10 @@ class DurableStore:
             if self.db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise SDKError("incompatible_storage")
             if self.db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
-                raise SDKError("unsupported_storage")
+                raise SDKError("unsupported_storage", "Requires SQLite WAL journaling")
             self.db.execute("PRAGMA synchronous=FULL")
             if self.db.execute("PRAGMA synchronous").fetchone()[0] != 2:
-                raise SDKError("unsupported_storage")
+                raise SDKError("unsupported_storage", "Requires SQLite synchronous=FULL")
             with self.transaction():
                 new = canonical({"plugin": plugin_id, "binding": binding_id})
                 if not app:

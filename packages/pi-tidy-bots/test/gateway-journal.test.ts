@@ -11,6 +11,7 @@ import {
   GATEWAY_SQLITE_VERSION,
   canonicalJson,
   payloadDigest,
+  supportsSqliteVersion,
   type AdmitOperation,
   type ConversationBinding,
   type PluginSourceEvent,
@@ -628,9 +629,24 @@ test("lost permission instances expire queued decisions and preserve ambiguous d
   );
 });
 
+test("sqlite version gate accepts the certified engine and newer ones", () => {
+  assert.equal(supportsSqliteVersion("3.53.4"), true);
+  assert.equal(supportsSqliteVersion("3.54.1"), true);
+  assert.equal(supportsSqliteVersion("3.100.0"), true);
+  assert.equal(supportsSqliteVersion("4.0.0"), true);
+  assert.equal(supportsSqliteVersion("3.53.3"), false);
+  assert.equal(supportsSqliteVersion("3.5.4"), false);
+  assert.equal(supportsSqliteVersion("2.99.99"), false);
+  assert.equal(supportsSqliteVersion("3.53"), false);
+  assert.equal(supportsSqliteVersion(""), false);
+  assert.equal(supportsSqliteVersion("3.53.4-beta"), false);
+  assert.equal(supportsSqliteVersion(undefined), false);
+  assert.equal(supportsSqliteVersion(3.54), false);
+});
+
 test("gateway storage pins the real engine, WAL and FULL synchronous durability", (t) => {
   const { journal, path } = fixture(t);
-  assert.equal(journal.sqliteVersion, GATEWAY_SQLITE_VERSION);
+  assert.equal(supportsSqliteVersion(journal.sqliteVersion), true);
   assert.equal(GATEWAY_SQLITE_VERSION, "3.53.4");
   const inspect = new DatabaseSync(path);
   try {
