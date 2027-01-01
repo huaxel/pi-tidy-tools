@@ -235,17 +235,19 @@ rl.on("line", (line) => {
     // it also streams LATER, behind the running turn.
     const queued =
       request.type === "follow_up" || request.streamingBehavior === "followUp";
-    // Issue 149 (repro-verified against real pi): ALL prompt-class requests
-    // ack on ACCEPTANCE — real children resolve the RPC when the turn is
-    // accepted (<10ms), never at turn end. Events stream afterwards.
-    if (request.type === "prompt" || request.type === "follow_up")
-      respond(request.id);
+    // Issue 149 (repro-verified against real pi): prompt-class requests ack
+    // on ACCEPTANCE, never at turn end. A queued request is accepted the
+    // moment the child takes it, so it acks now. A plain prompt is accepted
+    // when its turn begins, so it acks in run() — accepting and streaming
+    // are one instant, as in a real child.
+    if (queued) respond(request.id);
     // Deterministic queue tests: when PTB_STUB_HOLD_DIR is set, queued
     // turns WAIT for <dir>/release before streaming — the daemon-side
     // journal can be observed at leisure, then released to drain.
     const hold = () =>
       existsSync(join(process.env.PTB_STUB_HOLD_DIR ?? ".", "release"));
     const run = () => {
+      if (!queued && request.id !== undefined) respond(request.id);
       send({ type: "turn_start" });
       send({ type: "agent_start" });
       // Issue 80 fixture: a turn that completes "successfully" with ZERO
@@ -358,30 +360,47 @@ rl.on("line", (line) => {
       }, 350);
       setTimeout(
         () => {
-          send({
-            type: "tool_execution_end",
-            toolCallId: "t1",
-            result: "slept fine",
-            isError: false,
-            piTidyElapsedMs: 650,
-          });
-          send({
-            type: "message_end",
-            message: {
-              role: "assistant",
-              content: [{ type: "text", text: "done" }],
-            },
-          });
-          send({
-            type: "turn_end",
-            message: {
-              usage: {
-                input: freshSession() ? 10 : stubUsage(),
+          const settle = () => {
+            send({
+              type: "tool_execution_end",
+              toolCallId: "t1",
+              result: "slept fine",
+              isError: false,
+              piTidyElapsedMs: 650,
+            });
+            send({
+              type: "message_end",
+              message: {
+                role: "assistant",
+                content: [{ type: "text", text: "done" }],
               },
-            },
-          });
-          send({ type: "agent_end" });
-          send({ type: "agent_settled" });
+            });
+            send({
+              type: "turn_end",
+              message: {
+                usage: {
+                  input: freshSession() ? 10 : stubUsage(),
+                },
+              },
+            });
+            send({ type: "agent_end" });
+            send({ type: "agent_settled" });
+          };
+          // Deterministic live-turn window: with a hold dir, an ACTIVE turn
+          // stays live until <dir>/release, so a test can observe the
+          // streaming turn and queue work behind it without racing turn_end
+          // on a loaded machine. Without a hold dir the turn settles on its
+          // timer as before.
+          if (process.env.PTB_STUB_HOLD_DIR && !queued) {
+            const wait = setInterval(() => {
+              if (hold()) {
+                clearInterval(wait);
+                settle();
+              }
+            }, 50);
+            return;
+          }
+          settle();
         },
         Number(process.env.PTB_STUB_TURN_MS ?? 700)
       );
