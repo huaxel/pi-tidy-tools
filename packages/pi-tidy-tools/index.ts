@@ -590,8 +590,16 @@ export function createTidyExtension(
         },
       };
     });
+    // One user request runs several turns (model call, tools, next model
+    // call), so collecting only the final turn's edits missed the change a
+    // request is actually about. Accumulate across the run and reset when the
+    // next request starts.
+    pi.on("before_agent_start", async () => {
+      lastTurn = [];
+      currentTurn = [];
+    });
     pi.on("turn_end", async () => {
-      lastTurn = currentTurn;
+      if (currentTurn.length > 0) lastTurn = [...lastTurn, ...currentTurn];
       currentTurn = [];
       pathByCallId.clear();
       startedAtByCallId.clear();
@@ -660,11 +668,11 @@ export function createTidyExtension(
       });
     };
     pi.registerCommand("diff", {
-      description: "Show file changes (edit/write diffs) from the last turn",
+      description: "Show file changes (edit/write diffs) from the last request",
       handler: async (_args, ctx) => showLastTurnDiff(ctx),
     });
     pi.registerShortcut("ctrl+shift+o", {
-      description: "Show file changes from the last turn",
+      description: "Show file changes from the last request",
       handler: async (ctx) => showLastTurnDiff(ctx),
     });
 

@@ -278,7 +278,7 @@ export function buildTurnDiffHeader(
   icons = true
 ): string {
   const n = diffs.length;
-  return `${MAGENTA}${icons ? "◆ " : ""}${BOLD}last turn diff${RESET} ${DIM}(${n} file${n === 1 ? "" : "s"})${RESET}`;
+  return `${MAGENTA}${icons ? "◆ " : ""}${BOLD}last request diff${RESET} ${DIM}(${n} file${n === 1 ? "" : "s"})${RESET}`;
 }
 
 /** Per-file label line used by the rich `/diff` recap. */

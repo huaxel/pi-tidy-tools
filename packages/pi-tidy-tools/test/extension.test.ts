@@ -99,7 +99,7 @@ interface ExtensionHarness {
   events: Map<string, (event?: any) => Promise<any>>;
   commands: Map<string, any>;
   shortcuts: Map<string, any>;
-  renderers: Map<string, (message: any) => any>;
+  renderers: Map<string, (message: any, options?: any, theme?: any) => any>;
   tools: Map<string, any>;
   messages: any[];
 }
@@ -451,7 +451,7 @@ test("icons-off blocks omit only decorative category icons in every layout and s
     buildTurnDiffBlock([{ tool: "edit", path: "a.ts", diff: "+new" }], {
       icons: false,
     }).map(withoutAnsi),
-    ["last turn diff (1 file)", "a.ts", "+new"]
+    ["last request diff (1 file)", "a.ts", "+new"]
   );
 });
 
@@ -590,7 +590,7 @@ test("write execution returns diffs for new files and overwrites", async () => {
   }
 });
 
-test("diff is cleared after a turn without file changes", async () => {
+test("the diff recap covers a whole request and clears on the next", async () => {
   const events = new Map<string, (event?: any) => Promise<void>>();
   const commands = new Map<string, any>();
   const messages: any[] = [];
@@ -624,12 +624,18 @@ test("diff is cleared after a turn without file changes", async () => {
   await events.get("turn_end")!();
   await commands.get("diff").handler("", { ui: { notify() {} } });
   assert.equal(messages.length, 1);
+  // A later turn of the same request adds no edits: the recap still covers the
+  // request rather than forgetting the change it is about.
   await events.get("turn_end")!();
+  await commands.get("diff").handler("", { ui: { notify() {} } });
+  assert.equal(messages.length, 2);
+  // The next request starts a fresh recap.
+  await events.get("before_agent_start")!({ messageType: "user", prompt: "next" });
   const notices: string[] = [];
   await commands.get("diff").handler("", {
     ui: { notify: (message: string) => notices.push(message) },
   });
-  assert.equal(messages.length, 1);
+  assert.equal(messages.length, 2);
   assert.match(notices[0], /No file changes/);
 });
 
@@ -781,6 +787,7 @@ test("enabled startup preserves every optional registration", async () => {
     "tool_execution_start",
     "tool_execution_end",
     "tool_result",
+    "before_agent_start",
     "turn_end",
     "session_shutdown",
   ]);
@@ -1157,7 +1164,7 @@ test("iconless registered renderers retain state, colors, backgrounds, and compa
   await events.get("turn_end")!();
   await commands.get("diff").handler("", { ui: { notify() {} } });
   assert.deepEqual(messages[0].details.rows.map(withoutAnsi), [
-    "last turn diff (1 file)",
+    "last request diff (1 file)",
     "a.ts",
     "+new",
   ]);
@@ -1343,9 +1350,9 @@ test("registered call and event lifecycle owns timers and turn-local diffs", asy
         customType: "minimal-turn-diff",
         display: true,
         content:
-          "◆ last turn diff (2 files)\n✏️ (unknown)\n(new file / full overwrite — no line diff)\n\n✏️ changed.ts\n@@ -1 +1 @@\n-old\n+new",
+          "◆ last request diff (2 files)\n✏️ (unknown)\n(new file / full overwrite — no line diff)\n\n✏️ changed.ts\n@@ -1 +1 @@\n-old\n+new",
         rows: [
-          "◆ last turn diff (2 files)",
+          "◆ last request diff (2 files)",
           "✏️ (unknown)",
           "(new file / full overwrite — no line diff)",
           "",
@@ -1383,6 +1390,46 @@ test("registered message renderer fits stored and restored recap rows", async ()
   const restored = renderer({ content: "first\nsecond" });
   assert.deepEqual(renderedLines(restored, 80), ["first", "second"]);
   assert.deepEqual(renderedLines(restored, 0), ["…", "…"]);
+});
+
+test("the recap renders recorded changes as full diffs, not plain lines", async () => {
+  const renderer = (await registerEnabledExtension()).renderers.get(
+    "minimal-turn-diff"
+  )!;
+  const theme = { fg: (_name: string, text: string) => text, bold: (text: string) => text };
+  const recap = renderer(
+    {
+      details: {
+        rows: ["◆ last request diff (1 file)", "✏️ a.ts"],
+        changes: [
+          { tool: "edit", path: "a.ts", diff: "@@ -1 +1 @@\n-old\n+new" },
+        ],
+      },
+    },
+    { expanded: false },
+    theme
+  );
+  const lines = renderedLines(recap);
+  const text = lines.join("\n");
+  assert.match(text, /last request diff/);
+  assert.match(text, /a\.ts/);
+  assert.match(text, /↳ diff .*\+1 .*-1/);
+  assert.match(text, /▌\s+1 │ old/);
+  assert.match(text, /▌\s+1 │ new/);
+  // A change without a diff payload still gets its file label.
+  const empty = renderedLines(
+    renderer(
+      {
+        details: {
+          rows: ["◆ last request diff (1 file)"],
+          changes: [{ tool: "write", path: "b.ts", diff: "" }],
+        },
+      },
+      { expanded: false },
+      theme
+    )
+  ).join("\n");
+  assert.match(empty, /b\.ts/);
 });
 
 test("registered non-write execution strips reasoning before native delegation", async () => {
@@ -1685,7 +1732,7 @@ test("buildTurnDiffBlock renders exact singular, separators, and diff semantics"
       },
     ]).map(withoutAnsi),
     [
-      "◆ last turn diff (1 file)",
+      "◆ last request diff (1 file)",
       "✏️ src/a.ts",
       "@@ -1 +1 @@",
       "--- a/src/a.ts",
@@ -1701,7 +1748,7 @@ test("buildTurnDiffBlock renders exact singular, separators, and diff semantics"
       { tool: "edit", path: "b.ts", diff: "+x" },
     ]).map(withoutAnsi),
     [
-      "◆ last turn diff (2 files)",
+      "◆ last request diff (2 files)",
       "✏️ new.txt",
       "(new file / full overwrite — no line diff)",
       "",
@@ -1748,11 +1795,11 @@ test("registered APIs expose exact completions and reason-first tool metadata", 
   assert.deepEqual(tidy.getArgumentCompletions("missing"), []);
   assert.equal(
     harness.commands.get("diff").description,
-    "Show file changes (edit/write diffs) from the last turn"
+    "Show file changes (edit/write diffs) from the last request"
   );
   assert.equal(
     harness.shortcuts.get("ctrl+shift+o").description,
-    "Show file changes from the last turn"
+    "Show file changes from the last request"
   );
   for (const [name, tool] of harness.tools) {
     // Issue 132: generate_image is a plain fleet tool, not a decorated

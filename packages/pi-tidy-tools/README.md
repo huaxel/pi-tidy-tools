@@ -62,13 +62,13 @@ Collapsed blocks show the two-line summary. Expanding a tool (`ctrl+o`,
 - **bash** — the full (multi-line) command input, then its output
 - **read/grep/…** — the raw result text
 
-## `/diff` — last-turn changes
+## `/diff` — last request changes
 
-`/diff` (or **`ctrl+shift+o`**) recaps successful `edit`/`write` changes from the
-immediately preceding turn as colored line-by-line diffs, including new files and
+`/diff` (or **`ctrl+shift+o`**) recaps successful `edit`/`write` changes from the last request as
+full diffs (stat header, line numbers, and per-line tints), including new files and
 whole-file overwrites.
 
-![`/diff` recap of the last turn's edit and write changes](docs/diff.png)
+![`/diff` recap of the last request's edit and write changes](docs/diff.png)
 
 > `ctrl+shift+o` also maps to the built-in `app.tree.filter.cycleBackward`; in the
 > main transcript it triggers `/diff`. Rebind in `keybindings.json` if you prefer.
