@@ -23,7 +23,7 @@
     "probe:layout": "node scripts/probe-console-layout.mjs",
     "check": "npm run check --workspaces --if-present",
     "test:pack": "node scripts/test-pack.mjs",
-    "prepare": "husky",
+    "prepare": "husky || true",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "test:mutation": "npm run test:mutation --workspaces --if-present"
   },
